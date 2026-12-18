@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Polino Jump</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#111;overflow:hidden;font-family:Arial,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;margin:0 auto}
+#ui{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.panel{pointer-events:auto;background:rgba(255,255,255,.95);border-radius:24px;padding:24px;text-align:center;width:min(90vw,380px);box-shadow:0 10px 40px rgba(0,0,0,.4)}
+h1{font-size:34px;color:#f7a400;text-shadow:2px 2px 0 #a855f7}
+p{margin:8px 0;color:#333}
+button{border:none;border-radius:14px;padding:12px 22px;font-size:18px;font-weight:bold;margin:6px;cursor:pointer;background:linear-gradient(#ffd23f,#f7a400);color:#5a3a00;box-shadow:0 4px 0 #b37400}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #b37400}
+.skins{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0}
+.skin{padding:8px 10px;font-size:14px;background:#eee;box-shadow:0 3px 0 #aaa;color:#333}
+.skin.on{background:#a855f7;color:#fff;box-shadow:0 3px 0 #6b21a8}
+#hud{position:fixed;top:10px;left:0;right:0;display:flex;justify-content:space-between;padding:0 16px;color:#fff;font-weight:bold;font-size:20px;text-shadow:2px 2px 0 #000;pointer-events:none;max-width:480px;margin:0 auto}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><span id="score">0 m</span><span id="bonus"></span><span id="coins">⭐ 0</span></div>
+<div id="ui"></div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),ui=document.getElementById('ui');
+let W,H;function resize(){W=cv.width=Math.min(innerWidth,480);H=cv.height=innerHeight}resize();addEventListener('resize',resize);
+const SKINS=[{id:'none',n:'Normal',p:0},{id:'cap',n:'🧢 Casquette',p:20},{id:'glasses',n:'😎 Lunettes',p:40},{id:'crown',n:'👑 Couronne',p:80},{id:'cape',n:'🦸 Cape',p:150}];
+let save=JSON.parse(localStorage.getItem('polinoJump')||'{"best":0,"coins":0,"owned":["none"],"skin":"none"}');
+function store(){localStorage.setItem('polinoJump',JSON.stringify(save))}
+let P,plats,items,mons,height,coinsRun,state='menu',keys={},touchDir=0,stars=[],face=0,parts=[];
+for(let i=0;i<80;i++)stars.push({x:Math.random(),y:Math.random(),s:Math.random()*2+.5});
+
+function start(){
+  P={x:W/2,y:H-120,vx:0,vy:-11,r:18,jet:0,shield:false};
+  plats=[];items=[];mons=[];parts=[];height=0;coinsRun=0;
+  plats.push({x:W/2-40,y:H-60,w:80,type:'n'});
+  let y=H-60;while(y>-100){y-=60+Math.random()*30;addPlat(y)}
+  state='play';ui.innerHTML='';
+}
+function addPlat(y){
+  const lvl=Math.min(height/4000,1),r=Math.random();
+  let type='n';
+  if(r<.12+lvl*.2)type='m';else if(r<.2+lvl*.3)type='f';else if(r<.27+lvl*.3)type='s';
+  const p={x:Math.random()*(W-70),y,w:70,type,dx:(Math.random()<.5?-1:1)*(1+lvl*2)};
+  plats.push(p);
+  const q=Math.random();
+  if(type!=='f'){
+    if(q<.25)items.push({x:p.x+35,y:y-22,t:'coin'});
+    else if(q<.28&&height>300)items.push({x:p.x+35,y:y-24,t:'jet'});
+    else if(q<.31&&height>300)items.push({x:p.x+35,y:y-24,t:'shield'});
+  }
+  if(height>800&&Math.random()<.04+lvl*.06)mons.push({x:Math.random()*(W-40)+20,y:y-80,dx:1.5+lvl*2,t:0});
+}
+function lastY(){return Math.min(...plats.map(p=>p.y))}
+function burst(x,y,col){for(let i=0;i<12;i++)parts.push({x,y,vx:(Math.random()-.5)*6,vy:(Math.random()-.5)*6,l:30,col})}
+
+function update(){
+  const dir=(keys.ArrowLeft||keys.a||keys.q?-1:0)+(keys.ArrowRight||keys.d?1:0)+touchDir;
+  P.vx+= dir*0.9;P.vx*=0.85;P.x+=P.vx;
+  if(P.x<-P.r)P.x=W+P.r;if(P.x>W+P.r)P.x=-P.r;
+  if(P.jet>0){P.jet--;P.vy=-14;parts.push({x:P.x,y:P.y+P.r,vx:(Math.random()-.5)*2,vy:4,l:20,col:'#ff7b00'})}
+  else P.vy+=0.4;
+  P.y+=P.vy;
+  if(P.vy>0&&P.jet<=0)for(const p of plats){
+    if(p.broken)continue;
+    if(P.x>p.x-8&&P.x<p.x+p.w+8&&P.y+P.r>p.y&&P.y+P.r-P.vy<=p.y+4){
+      if(p.type==='f'){p.broken=true;burst(p.x+35,p.y,'#a0522d');continue}
+      P.vy=p.type==='s'?-21:-11;P.y=p.y-P.r;face=15;
+      if(p.type==='s')burst(P.x,P.y+P.r,'#ff3b7f');
+    }
+  }
+  for(const p of plats){if(p.type==='m'){p.x+=p.dx;if(p.x<0||p.x+p.w>W)p.dx*=-1}if(p.broken)p.y+=8}
+  for(const m of mons){
+    m.x+=m.dx;m.t++;if(m.x<20||m.x>W-20)m.dx*=-1;
+    if(m.dead)continue;
+    const dx=P.x-m.x,dy=P.y-m.y;
+    if(dx*dx+dy*dy<(P.r+18)**2){
+      if(P.vy>0&&P.y<m.y){m.dead=true;P.vy=-13;burst(m.x,m.y,'#7c3aed');coinsRun+=2}
+      else if(P.jet>0){m.dead=true;burst(m.x,m.y,'#7c3aed')}
+      else if(P.shield){P.shield=false;m.dead=true;burst(m.x,m.y,'#4facfe')}
+      else return gameOver();
+    }
+  }
+  for(const it of items){
+    if(it.got)continue;
+    const dx=P.x-it.x,dy=P.y-it.y;
+    if(dx*dx+dy*dy<(P.r+14)**2){
+      it.got=true;
+      if(it.t==='coin'){coinsRun++;burst(it.x,it.y,'#ffd23f')}
+      if(it.t==='jet')P.jet=150;
+      if(it.t==='shield')P.shield=true;
+    }
+  }
+  if(P.y<H*0.4){
+    const d=H*0.4-P.y;P.y+=d;height+=d;
+    for(const a of[plats,items,mons,parts])for(const o of a)o.y+=d;
+  }
+  plats=plats.filter(p=>p.y<H+40);items=items.filter(i=>i.y<H+40&&!i.got);mons=mons.filter(m=>m.y<H+60);
+  while(lastY()>-60)addPlat(lastY()-(55+Math.random()*(25+Math.min(height/150,45))));
+  for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.l--}parts=parts.filter(p=>p.l>0);
+  if(face>0)face--;
+  if(P.y-P.r>H){
+    if(P.shield){P.shield=false;P.vy=-22;P.y=H-P.r;burst(P.x,H,'#4facfe')}
+    else return gameOver();
+  }
+  document.getElementById('score').textContent=Math.floor(height/10)+' m';
+  document.getElementById('coins').textContent='⭐ '+coinsRun;
+  document.getElementById('bonus').textContent=(P.jet>0?'🚀':'')+(P.shield?'🛡️':'');
+}
+
+function lerpCol(a,b,t){const pa=a.match(/\w\w/g).map(h=>parseInt(h,16)),pb=b.match(/\w\w/g).map(h=>parseInt(h,16));return'rgb('+pa.map((v,i)=>Math.round(v+(pb[i]-v)*t)).join(',')+')'}
+const STAGES=[[0,'87ceeb','e0f7ff'],[8000,'ff9a76','ffd6a5'],[16000,'2b1055','7b3fa0'],[26000,'02020f','10103a']];
+function sky(){
+  let i=0;while(i<STAGES.length-2&&height>STAGES[i+1][0])i++;
+  const a=STAGES[i],b=STAGES[i+1],t=Math.max(0,Math.min(1,(height-a[0])/(b[0]-a[0])));
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,lerpCol(a[1],b[1],t));g.addColorStop(1,lerpCol(a[2],b[2],t));
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  const sa=Math.min(1,Math.max(0,(height-13000)/5000));
+  if(sa>0){ctx.fillStyle='rgba(255,255,255,'+sa+')';for(const s of stars){const y=(s.y*H+height*0.02*s.s)%H;ctx.fillRect(s.x*W,y,s.s,s.s)}
+    ctx.globalAlpha=sa;ctx.fillStyle='#e76f51';ctx.beginPath();ctx.arc(W*.8,(H*.3+height*.01)%(H+200)-100,30,0,7);ctx.fill();ctx.globalAlpha=1}
+  if(height<6000&&height>2000){ctx.fillStyle='rgba(255,255,255,.7)';for(let k=0;k<4;k++){const y=(k*230+height*.3)%(H+100)-50;cloud((k*137)%W,y)}}
+  if(height<H){ctx.fillStyle='#4a5a7a';for(let k=0;k<8;k++){const bh=60+(k*53)%90;ctx.fillRect(k*W/8,H-bh+height,W/8-4,bh+H)}}
+}
+function cloud(x,y){ctx.beginPath();ctx.arc(x,y,20,0,7);ctx.arc(x+22,y-8,24,0,7);ctx.arc(x+46,y,20,0,7);ctx.fill()}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function drawPolino(x,y,r,skin,happy,dead){
+  if(skin==='cape'){ctx.fillStyle='#e11d48';ctx.beginPath();ctx.moveTo(x-r*.8,y-r*.2);ctx.lineTo(x+r*.8,y-r*.2);ctx.lineTo(x+r*1.2+Math.sin(Date.now()/100)*3,y+r*1.5);ctx.lineTo(x-r*1.2,y+r*1.5);ctx.fill()}
+  const g=ctx.createRadialGradient(x-r/3,y-r/3,2,x,y,r);g.addColorStop(0,'#fff27a');g.addColorStop(1,'#f7b500');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.strokeStyle='#c98a00';ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x-r*.35,y-r*.15,r*.28,0,7);ctx.arc(x+r*.35,y-r*.15,r*.28,0,7);ctx.fill();
+  ctx.fillStyle='#222';ctx.beginPath();ctx.arc(x-r*.3,y-r*.1,r*.14,0,7);ctx.arc(x+r*.4,y-r*.1,r*.14,0,7);ctx.fill();
+  ctx.strokeStyle='#7a3b00';ctx.lineWidth=2.5;ctx.beginPath();
+  if(dead){ctx.arc(x,y+r*.55,r*.25,Math.PI,0)}else ctx.arc(x,y+r*.2,r*(happy?.4:.28),.2,Math.PI-.2);ctx.stroke();
+  ctx.fillStyle='rgba(255,100,100,.5)';ctx.beginPath();ctx.arc(x-r*.65,y+r*.25,r*.15,0,7);ctx.arc(x+r*.65,y+r*.25,r*.15,0,7);ctx.fill();
+  if(skin==='cap'){ctx.fillStyle='#2563eb';ctx.beginPath();ctx.arc(x,y-r*.5,r*.75,Math.PI,0);ctx.fill();rr(x,y-r*.6,r*1.1,r*.2,4)}
+  if(skin==='glasses'){ctx.fillStyle='#111';rr(x-r*.75,y-r*.35,r*.65,r*.4,5);rr(x+r*.1,y-r*.35,r*.65,r*.4,5);ctx.fillRect(x-r*.1,y-r*.25,r*.2,r*.08)}
+  if(skin==='crown'){ctx.fillStyle='#ffd700';ctx.beginPath();ctx.moveTo(x-r*.6,y-r*.75);ctx.lineTo(x-r*.6,y-r*1.4);ctx.lineTo(x-r*.3,y-r*1.05);ctx.lineTo(x,y-r*1.5);ctx.lineTo(x+r*.3,y-r*1.05);ctx.lineTo(x+r*.6,y-r*1.4);ctx.lineTo(x+r*.6,y-r*.75);ctx.fill();ctx.fillStyle='#e11d48';ctx.beginPath();ctx.arc(x,y-r*.95,3,0,7);ctx.fill()}
+}
+function draw(){
+  sky();
+  for(const p of plats){
+    ctx.fillStyle={n:'#2ecc71',m:'#3b82f6',f:'#a0522d',s:'#2ecc71'}[p.type];
+    if(p.broken)ctx.globalAlpha=.5;rr(p.x,p.y,p.w,14,7);ctx.globalAlpha=1;
+    ctx.fillStyle='rgba(255,255,255,.35)';rr(p.x+4,p.y+2,p.w-8,4,2);
+    if(p.type==='f'){ctx.strokeStyle='#5c2e0e';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(p.x+30,p.y);ctx.lineTo(p.x+38,p.y+14);ctx.stroke()}
+    if(p.type==='s'){ctx.fillStyle='#ff3b7f';rr(p.x+p.w/2-12,p.y-8,24,8,3);ctx.strokeStyle='#999';ctx.beginPath();ctx.moveTo(p.x+p.w/2-6,p.y);ctx.lineTo(p.x+p.w/2+6,p.y-4);ctx.stroke()}
+  }
+  ctx.font='22px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const it of items){const b=Math.sin(Date.now()/200+it.x)*3;ctx.fillText(it.t==='coin'?'⭐':it.t==='jet'?'🚀':'🛡️',it.x,it.y+b)}
+  for(const m of mons){if(m.dead)continue;ctx.fillStyle='#7c3aed';ctx.beginPath();ctx.arc(m.x,m.y,18,Math.PI,0);ctx.lineTo(m.x+18,m.y+14);for(let k=0;k<4;k++)ctx.lineTo(m.x+18-k*12-6,m.y+(k%2?14:6));ctx.lineTo(m.x-18,m.y+14);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(m.x,m.y-4,7,0,7);ctx.fill();ctx.fillStyle='#e11d48';ctx.beginPath();ctx.arc(m.x+(m.dx>0?2:-2),m.y-4,3.5,0,7);ctx.fill()}
+  for(const p of parts){ctx.fillStyle=p.col;ctx.globalAlpha=p.l/30;ctx.fillRect(p.x,p.y,4,4)}ctx.globalAlpha=1;
+  if(state!=='menu'){
+    if(P.jet>0){ctx.fillStyle='#777';rr(P.x-P.r-8,P.y-8,10,24,4);rr(P.x+P.r-2,P.y-8,10,24,4)}
+    drawPolino(P.x,P.y,P.r,save.skin,face>0,state==='over');
+    if(P.shield){ctx.strokeStyle='rgba(79,172,254,.8)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(P.x,P.y,P.r+8,0,7);ctx.stroke()}
+  }else{drawPolino(W/2,H*0.2+Math.sin(Date.now()/250)*12,30,save.skin,true)}
+}
+function loop(){if(state==='play')update();draw();requestAnimationFrame(loop)}
+
+function gameOver(){
+  state='over';const m=Math.floor(height/10);save.coins+=coinsRun;const rec=m>save.best;if(rec)save.best=m;store();
+  ui.innerHTML=`<div class="panel"><h1>Oups ! 😵</h1><p style="font-size:26px"><b>${m} m</b></p><p>${rec?'🏆 Nouveau record !':'Record : '+save.best+' m'}</p><p>+${coinsRun} ⭐ (total : ${save.coins})</p><button onclick="start()">Rejouer</button><button onclick="menu()">Menu</button></div>`;
+}
+function menu(){
+  state='menu';
+  const sk=SKINS.map(s=>{const own=save.owned.includes(s.id);return`<button class="skin ${save.skin===s.id?'on':''}" onclick="pick('${s.id}')">${s.n}${own?'':' · '+s.p+'⭐'}</button>`}).join('');
+  ui.innerHTML=`<div class="panel" style="margin-top:30vh"><h1>Polino Jump</h1><p>Fais grimper Polino jusqu'aux étoiles !</p><p>🏆 Record : <b>${save.best} m</b> · ⭐ ${save.coins}</p><button onclick="start()">▶ JOUER</button><p style="font-size:13px">⬅️➡️ ou touche les côtés de l'écran</p><p><b>Skins</b></p><div class="skins">${sk}</div></div>`;
+}
+function pick(id){const s=SKINS.find(k=>k.id===id);
+  if(!save.owned.includes(id)){if(save.coins<s.p){alert('Il te faut '+s.p+' ⭐ !');return}save.coins-=s.p;save.owned.push(id)}
+  save.skin=id;store();menu()}
+addEventListener('keydown',e=>{keys[e.key]=true;if((e.key===' '||e.key==='Enter')&&state!=='play')start()});
+addEventListener('keyup',e=>keys[e.key]=false);
+function td(e){if(state!=='play')return;const t=e.touches[0];if(!t){touchDir=0;return}touchDir=t.clientX<innerWidth/2?-1:1}
+addEventListener('touchstart',td);addEventListener('touchmove',td);addEventListener('touchend',td);
+menu();loop();
+</script>
+</body>
+</html>
