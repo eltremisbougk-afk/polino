@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Polino</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;800&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { height: 100vh; font-family: 'Poppins', sans-serif; background: linear-gradient(-45deg, #ff6b6b, #f7b733, #4facfe, #a855f7); background-size: 400% 400%; animation: fond 12s ease infinite; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; user-select: none; }
+  @keyframes fond { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+  .carte { background: rgba(255,255,255,0.18); backdrop-filter: blur(15px); border: 1px solid rgba(255,255,255,0.4); border-radius: 30px; padding: 60px 50px; text-align: center; color: white; box-shadow: 0 20px 60px rgba(0,0,0,0.2); max-width: 90%; }
+  .emoji { font-size: 80px; animation: flotte 3s ease-in-out infinite; }
+  @keyframes flotte { 0%,100% { transform: translateY(0) rotate(-5deg); } 50% { transform: translateY(-15px) rotate(5deg); } }
+  .indice { margin-top: 20px; font-size: 20px; opacity: 0.9; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 50% { opacity: 0.4; } }
+  .message { display: none; font-size: clamp(28px, 6vw, 60px); font-weight: 800; margin-top: 20px; text-shadow: 0 5px 20px rgba(0,0,0,0.25); }
+  .message.visible { display: block; animation: pop 0.7s cubic-bezier(.17,.89,.32,1.5); }
+  @keyframes pop { 0% { transform: scale(0) rotate(-10deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+  .confetti { position: fixed; top: -20px; width: 10px; height: 16px; animation: tombe linear forwards; pointer-events: none; }
+  @keyframes tombe { to { transform: translateY(110vh) rotate(720deg); } }
+</style>
+</head>
+<body>
+  <div class="carte">
+    <div class="emoji" id="emoji">👋</div>
+    <p class="indice" id="indice">Clique n'importe où...</p>
+    <h1 class="message" id="message">Polino te souhaite le bonjour ☀️</h1>
+  </div>
+<script>
+  const couleurs = ['#fff', '#ffe066', '#ff6b6b', '#4facfe', '#a855f7', '#2ecc71'];
+  document.body.addEventListener('click', () => {
+    document.getElementById('indice').style.display = 'none';
+    const msg = document.getElementById('message');
+    msg.classList.remove('visible'); void msg.offsetWidth; msg.classList.add('visible');
+    document.getElementById('emoji').textContent = '😄';
+    for (let i = 0; i < 80; i++) {
+      const c = document.createElement('div');
+      c.className = 'confetti';
+      c.style.left = Math.random() * 100 + 'vw';
+      c.style.background = couleurs[Math.floor(Math.random() * couleurs.length)];
+      c.style.animationDuration = 2 + Math.random() * 3 + 's';
+      c.style.animationDelay = Math.random() * 0.5 + 's';
+      document.body.appendChild(c);
+      setTimeout(() => c.remove(), 6000);
+    }
+  });
+</script>
+</body>
+</html>
