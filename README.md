@@ -1,2 +1,6 @@
-# polino
-Polino te souhaite le bonjour
+# Polino
+
+Deux pages :
+
+- le site : index.html
+- le jeu : jump.html
